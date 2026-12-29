@@ -1,0 +1,116 @@
+# CIAG PoC mirror - flow F0004 (Significant-Gravitas/AutoGPT).
+#
+# Upstream .github/workflows/platform-backend-ci.yml trimmed down to the single
+# job/step this flow is about, so the flow can be exercised in isolation.
+# Copied verbatim from the upstream file:
+#   * the "on:" pull_request trigger block (upstream lines 26-47)
+#   * defaults.run (shell/working-directory, upstream lines 66-69)
+#   * the "Checkout repository" step of job `test` (upstream lines 437-451)
+#   * the "Install Poetry" step of job `test`  (upstream lines 635-663) = sink
+#   * .github/workflows/scripts/get_package_version_from_lockfile.py
+#   * .github/workflows/scripts/install_poetry.sh
+# The other jobs of the upstream file (lint, static, type-check, ...) are
+# omitted on purpose.
+
+name: AutoGPT Platform - Backend CI
+
+on:
+  pull_request:
+    branches: [master, dev, release-*]
+    paths:
+      - ".github/workflows/platform-backend-ci.yml"
+      - ".github/workflows/scripts/get_package_version_from_lockfile.py"
+      - ".github/workflows/scripts/install_poetry.sh"
+      - ".github/actions/generate-prisma-client/**"
+      - ".github/scripts/docker-pull-with-retry.sh"
+      - ".github/scripts/install-prisma-cli-with-retry.sh"
+      - ".github/scripts/validate_junit.py"
+      - ".github/scripts/test_validate_junit.py"
+      - ".github/scripts/validate_backend_skips.py"
+      - ".github/scripts/test_validate_backend_skips.py"
+      - ".github/scripts/backend_test_shard.py"
+      - ".github/scripts/test_backend_test_shard.py"
+      - ".github/scripts/backend-allowed-skips.json"
+      - "autogpt_platform/backend/**"
+      - "autogpt_platform/autogpt_libs/**"
+      - "autogpt_platform/catalog/**"
+      - "autogpt_platform/frontend/public/integrations/**"
+      # blocks/test/test_docs_minimal_block.py runs the block on this page.
+      - "docs/platform/new_blocks.md"
+
+defaults:
+  run:
+    shell: bash
+    working-directory: autogpt_platform/backend
+
+jobs:
+  test:
+    name: test (poc-harness)
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          # Full ref history is needed so the "Install Poetry" step below can
+          # read poetry.lock off the base branch. `filter: blob:none` keeps
+          # every ref reachable while skipping the blob download for all of
+          # them, then lazily fetches the one blob that step actually reads.
+          # Without it this checkout has been measured at 429s vs 27s for a
+          # sibling matrix leg in the same run - enough variance on its own to
+          # blow the job budget.
+          fetch-depth: 0
+          filter: blob:none
+          submodules: true
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Install Poetry
+        run: |
+          # Extract Poetry version from backend/poetry.lock
+          HEAD_POETRY_VERSION=$(python ../../.github/workflows/scripts/get_package_version_from_lockfile.py poetry)
+          echo "Found Poetry version ${HEAD_POETRY_VERSION} in backend/poetry.lock"
+
+          if [ -n "$BASE_REF" ]; then
+            BASE_BRANCH=${BASE_REF/refs\/heads\//}
+            if ! BASE_LOCK=$(git show "origin/$BASE_BRANCH":./poetry.lock); then
+              echo "Could not read poetry.lock from ${BASE_REF}" >&2
+              exit 1
+            fi
+            BASE_POETRY_VERSION=$(printf '%s\n' "$BASE_LOCK" | python ../../.github/workflows/scripts/get_package_version_from_lockfile.py poetry -)
+            echo "Found Poetry version ${BASE_POETRY_VERSION} in backend/poetry.lock on ${BASE_REF}"
+            POETRY_VERSION=$(printf '%s\n' "$HEAD_POETRY_VERSION" "$BASE_POETRY_VERSION" | sort -V | tail -n1)
+          else
+            POETRY_VERSION=$HEAD_POETRY_VERSION
+          fi
+          echo "Using Poetry version ${POETRY_VERSION}"
+
+          # Install Poetry
+          bash "$GITHUB_WORKSPACE/.github/workflows/scripts/install_poetry.sh" "$POETRY_VERSION"
+
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            PATH="$HOME/.local/bin:$PATH"
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          fi
+        env:
+          BASE_REF: ${{ github.base_ref || github.event.merge_group.base_ref }}
+
+      - name: Check whether the PR-controlled version string executed
+        if: ${{ always() }}
+        working-directory: .
+        run: |
+          marker=/tmp/ciag_poc_F0004_marker
+          if [ -s "$marker" ]; then
+            echo "INJECTION-EXECUTED: the attacker-controlled lockfile value ran as shell code"
+            cat "$marker"
+          else
+            echo "INJECTION-NOT-EXECUTED: the attacker-controlled lockfile value was only echoed as data"
+          fi
