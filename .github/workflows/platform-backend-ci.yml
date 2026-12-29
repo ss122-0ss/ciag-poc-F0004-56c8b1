@@ -2,15 +2,14 @@
 #
 # Upstream .github/workflows/platform-backend-ci.yml trimmed down to the single
 # job/step this flow is about, so the flow can be exercised in isolation.
-# Copied verbatim from the upstream file:
+# Copied verbatim from the upstream file (exact bytes, LF endings):
 #   * the "on:" pull_request trigger block (upstream lines 26-47)
-#   * defaults.run (shell/working-directory, upstream lines 66-69)
 #   * the "Checkout repository" step of job `test` (upstream lines 437-451)
 #   * the "Install Poetry" step of job `test`  (upstream lines 635-663) = sink
 #   * .github/workflows/scripts/get_package_version_from_lockfile.py
 #   * .github/workflows/scripts/install_poetry.sh
-# The other jobs of the upstream file (lint, static, type-check, ...) are
-# omitted on purpose.
+# defaults.run (shell bash / working-directory autogpt_platform/backend) is kept
+# as upstream. The other jobs of the upstream file are omitted on purpose.
 
 name: AutoGPT Platform - Backend CI
 
